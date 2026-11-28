@@ -52,6 +52,10 @@ let falhas = 0;                     // comidas seguidas que caíram no chão
 const PENALIDADE_FALHA = 5;         // pontos perdidos por comida no chão
 const FALHAS_PARA_PERDER_VIDA = 5;
 
+// ---------- Escudo (só no Médio) ----------
+let escudo = 0;                    // segundos de escudo que ainda restam
+const CHANCE_ESCUDO = 0.08;        // 8% dos itens do Médio são escudo
+
 // ---------- Entrada ----------
 addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
@@ -117,6 +121,7 @@ function iniciarJogo(novoModo) {
   cuspes = [];  
   comendo = 0;
   falhas = 0;
+  escudo = 0;
 }
 
 function terminarJogo() {
@@ -160,8 +165,11 @@ function atualizarVento(dt) {
   ventoAtual += (vento - ventoAtual) * Math.min(1, 1.5 * dt); // aproxima aos poucos
 }
 
-// Toda perda de vida passa por aqui (mais para frente o escudo entra nesta função)
 function levarDano() {
+  if (escudo > 0) {                // o escudo aguenta um golpe e some
+    escudo = 0;
+    return;
+  }
   vidas--;
 }
 
@@ -194,6 +202,8 @@ function criarItem() {
     if (jaTemComida || sorteio > 0.3) { tipo = 'bomba'; emoji = '💣'; }
   } else if (sorteio > 0.78) {             // 22% das vezes nasce bomba
     tipo = 'bomba'; emoji = '💣';
+  } else if (modo === MEDIO && sorteio < CHANCE_ESCUDO) {   // NOVO: 3% de escudo, só no Médio
+    tipo = 'escudo'; emoji = '🛡️';
   }
 
   itens.push({
@@ -237,11 +247,13 @@ function atualizarItens(dt) {
 
     if (distancia < kirby.raio + item.raio - 8) {
       item.morto = true;
-      if (item.tipo === 'comida') {
-        pontos += (modo === DIFICIL) ? 20 : 10;          // NOVO: no Difícil a comida vale 20
+            if (item.tipo === 'comida') {
+        pontos += (modo === DIFICIL) ? 20 : 10;
         comendo = 0.3;
         falhas = 0;
-      } else if (inalando && !bombaNaBoca && modo !== DIFICIL) {   // NOVO: no Difícil não dá para segurar bomba
+      } else if (item.tipo === 'escudo') {          // NOVO
+        escudo = 8;                                 // o escudo dura 8 segundos
+      } else if (inalando && !bombaNaBoca && modo !== DIFICIL) {
         bombaNaBoca = { tempo: 3 };
       } else {
         levarDano();
@@ -680,6 +692,7 @@ function loopPrincipal(agora) {
     moverKirby(dt);
     atualizarFolego(dt);
     comendo = Math.max(0, comendo - dt);
+    escudo = Math.max(0, escudo - dt);
     atualizarBomba(dt);
     atualizarVento(dt);
     atualizarItens(dt);
