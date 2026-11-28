@@ -153,7 +153,7 @@ function atualizarVento(dt) {
   tempoVento -= dt;
   if (tempoVento <= 0) {
     const calmaria = Math.random() < 0.25;            // às vezes não venta
-    vento = calmaria ? 0 : (Math.random() * 2 - 1) * 100;
+    vento = calmaria ? 0 : (Math.random() * 2 - 1) * (60 + dificuldade() * 0.2);   // antes: * 100
     tempoVento = 4 + Math.random() * 3;
   }
   ventoAtual += (vento - ventoAtual) * Math.min(1, 1.5 * dt); // aproxima aos poucos
@@ -173,12 +173,17 @@ function perderComida() {
   }
 }
 
+// Quanto mais pontos, mais difícil (trava em 600 pontos para não ficar impossível)
+function dificuldade() {
+  return Math.min(pontos, 600);
+}
+
 function criarItem() {
   const ehBomba = Math.random() < 0.22;
   itens.push({
     x: 30 + Math.random() * (LARGURA - 60),
     y: -30,
-    vy: 130 + Math.random() * 80,
+    vy: (130 + dificuldade() * 0.5) * (0.8 + Math.random() * 0.5),   // antes: 130 + Math.random() * 80
     raio: 20,
     tipo: ehBomba ? 'bomba' : 'comida',
     emoji: ehBomba ? '💣' : COMIDAS[Math.floor(Math.random() * COMIDAS.length)]
@@ -186,6 +191,10 @@ function criarItem() {
 }
 
 function atualizarItens(dt) {
+    if (tempoNovoItem <= 0) {
+    criarItem();
+    tempoNovoItem = Math.max(0.35, 1 - dificuldade() * 0.0012);   // antes: = 1
+  }
   tempoNovoItem -= dt;
   if (tempoNovoItem <= 0) {
     criarItem();
