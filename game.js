@@ -40,6 +40,10 @@ let vento = 0;         // força que o vento quer alcançar (negativo = esquerda
 let ventoAtual = 0;    // força real: muda aos poucos para o vento não "dar um tranco"
 let tempoVento = 3;    // segundos até o vento mudar
 
+// ---------- Bomba na boca e cuspe ----------
+let bombaNaBoca = null;   // null = boca vazia; senão { tempo: segundos que faltam }
+let cuspes = [];
+
 // ---------- Entrada ----------
 addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
@@ -54,6 +58,10 @@ addEventListener('keydown', (e) => {
   } else if (estado === 'fim') {
   if (e.key === 'Enter') iniciarJogo();
   if (e.key.toLowerCase() === 'm') estado = 'titulo';
+  }
+  // cuspir a bomba que está na boca
+  if ((e.key === 'ArrowDown' || e.key.toLowerCase() === 's') && estado === 'jogando' && bombaNaBoca) {
+    cuspirBomba();
   }
 });
 
@@ -98,6 +106,8 @@ function iniciarJogo(novoModo) {
   vento = 0;
   ventoAtual = 0;
   tempoVento = 0;
+  bombaNaBoca = null;
+  cuspes = [];  
 }
 
 function terminarJogo() {
@@ -175,8 +185,13 @@ function atualizarItens(dt) {
       item.y += (kirby.y - item.y) / distancia * 340 * dt;
     }    if (distancia < kirby.raio + item.raio - 8) {
       item.morto = true;
-      if (item.tipo === 'comida') pontos += 10;
-      else vidas--;
+      if (item.tipo === 'comida') {
+        pontos += 10;
+      } else if (inalando && !bombaNaBoca) {
+        bombaNaBoca = { tempo: 3 };   // inalou a bomba: tem 3 segundos para cuspir
+      } else {
+        vidas--;
+      }
     }
 
     if (item.y > ALTURA + 30) item.morto = true;
@@ -186,12 +201,43 @@ function atualizarItens(dt) {
   if (vidas <= 0) terminarJogo();
 }
 
+function cuspirBomba() {
+  cuspes.push({ x: kirby.x, y: kirby.y - 40, vy: -560 }); // o cuspe sobe rápido
+  bombaNaBoca = null;
+}
+
+function atualizarBomba(dt) {
+  if (!bombaNaBoca) return;
+  bombaNaBoca.tempo -= dt;
+  if (bombaNaBoca.tempo <= 0) { // não cuspiu a tempo: a bomba explode na boca
+    bombaNaBoca = null;
+    vidas--;
+  }
+}
+
+function atualizarCuspes(dt) {
+  for (const cuspe of cuspes) {
+    cuspe.y += cuspe.vy * dt;
+    for (const item of itens) {
+      if (item.tipo === 'bomba' && !item.morto && Math.hypot(item.x - cuspe.x, item.y - cuspe.y) < 32) {
+        item.morto = true;
+        cuspe.morto = true;
+        pontos += 15; // destruir bomba dá pontos
+      }
+    }
+    if (cuspe.y < -20) cuspe.morto = true;
+  }
+  cuspes = cuspes.filter((cuspe) => !cuspe.morto);
+  itens = itens.filter((item) => !item.morto);
+}
+
 // ---------- Desenho ----------
 function desenharItens() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '38px sans-serif';
   for (const item of itens) ctx.fillText(item.emoji, item.x, item.y);
+  for (const cuspe of cuspes) ctx.fillText('⭐', cuspe.x, cuspe.y);
 }
 
 function desenharPlacar() {
@@ -542,8 +588,10 @@ function loopPrincipal(agora) {
   if (estado === 'jogando') {
     moverKirby(dt);
     atualizarFolego(dt);
+    atualizarBomba(dt);
     atualizarVento(dt);
     atualizarItens(dt);
+    atualizarCuspes(dt);
   }
   desenhar();
   requestAnimationFrame(loopPrincipal);
