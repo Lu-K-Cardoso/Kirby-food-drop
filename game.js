@@ -286,6 +286,8 @@ function desenharPlacar() {
   ctx.font = '600 12px sans-serif';
   ctx.fillStyle = '#2b2d6e';
   ctx.fillText(semFolego ? 'sem fôlego!' : 'fôlego', 142, 71);
+    // falhas seguidas: quando enche, perde uma vida
+  ctx.fillText('falhas ' + '●'.repeat(falhas) + '○'.repeat(FALHAS_PARA_PERDER_VIDA - falhas), 14, 92);
 
   ctx.textAlign = 'right';
   ctx.font = '700 22px sans-serif';
