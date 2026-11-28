@@ -56,6 +56,11 @@ const FALHAS_PARA_PERDER_VIDA = 5;
 let escudo = 0;                    // segundos de escudo que ainda restam
 const CHANCE_ESCUDO = 0.08;        // 8% dos itens do Médio são escudo
 
+// ---------- Inimigos (só no Médio) ----------
+let inimigos = [];
+let tiros = [];
+let tempoNovoInimigo = 12;         // segundos até o próximo inimigo aparecer
+
 // ---------- Entrada ----------
 addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
@@ -122,6 +127,7 @@ function iniciarJogo(novoModo) {
   comendo = 0;
   falhas = 0;
   escudo = 0;
+  inimigos = []; tiros = []; tempoNovoInimigo = 12;
 }
 
 function terminarJogo() {
@@ -270,6 +276,53 @@ function atualizarItens(dt) {
   if (vidas <= 0) terminarJogo();
 }
 
+function atualizarInimigos(dt) {
+  if (modo === MEDIO) {            // inimigos só existem no Médio
+    tempoNovoInimigo -= dt;
+    if (tempoNovoInimigo <= 0) {
+      const limite = pontos > 300 ? 2 : 1;   // com muitos pontos podem ser 2 ao mesmo tempo
+      if (inimigos.length < limite) {
+        inimigos.push({ x: LARGURA / 2, y: 140 + Math.random() * 40, fase: Math.random() * 6, tempo: 0, tempoTiro: 1.5, vida: 11 });
+      }
+      tempoNovoInimigo = 10 + Math.random() * 5;
+    }
+  }
+
+  for (const inimigo of inimigos) {
+    inimigo.tempo += dt;
+    inimigo.vida -= dt;            // fica 11 segundos e vai embora
+    // vai e volta de um lado ao outro da tela
+    inimigo.x = LARGURA / 2 + Math.sin(inimigo.tempo * 0.9 + inimigo.fase) * (LARGURA / 2 - 50);
+
+    inimigo.tempoTiro -= dt;
+    if (inimigo.tempoTiro <= 0) {
+      tiros.push({ x: inimigo.x, y: inimigo.y + 20, vx: 0, vy: 120 });
+      inimigo.tempoTiro = Math.max(1.6, 3 - dificuldade() * 0.002);
+    }
+    if (inimigo.vida <= 0) inimigo.morto = true;
+  }
+  inimigos = inimigos.filter((inimigo) => !inimigo.morto);
+}
+
+// O tiro segue o Kirby só na horizontal e cai com gravidade; some ao chegar no chão
+function atualizarTiros(dt) {
+  for (const tiro of tiros) {
+    const dx = kirby.x - tiro.x;
+    const dy = (kirby.y - 8) - tiro.y;
+    const distancia = Math.hypot(dx, dy);
+
+    // vx se aproxima da direção do Kirby (devagar, por isso dá para desviar)
+    tiro.vx += (Math.sign(dx) * Math.min(170, Math.abs(dx) * 4) - tiro.vx) * Math.min(1, 2 * dt);
+    tiro.vy += 220 * dt;           // gravidade: a queda vai acelerando
+    tiro.x += tiro.vx * dt;
+    tiro.y += tiro.vy * dt;
+
+    if (distancia < kirby.raio + 4) { tiro.morto = true; levarDano(); }
+    if (tiro.y > ALTURA - 20) tiro.morto = true;
+  }
+  tiros = tiros.filter((tiro) => !tiro.morto);
+}
+
 function cuspirBomba() {
   cuspes.push({ x: kirby.x, y: kirby.y - 40, vy: -560 }); // o cuspe sobe rápido
   bombaNaBoca = null;
@@ -287,17 +340,35 @@ function atualizarBomba(dt) {
 function atualizarCuspes(dt) {
   for (const cuspe of cuspes) {
     cuspe.y += cuspe.vy * dt;
+
     for (const item of itens) {
       if (item.tipo === 'bomba' && !item.morto && Math.hypot(item.x - cuspe.x, item.y - cuspe.y) < 32) {
         item.morto = true;
         cuspe.morto = true;
-        pontos += 15; // destruir bomba dá pontos
+        pontos += 15;
+      }
+    }
+    // NOVO: o cuspe também destrói inimigos e tiros
+    for (const inimigo of inimigos) {
+      if (!inimigo.morto && Math.hypot(inimigo.x - cuspe.x, inimigo.y - cuspe.y) < 36) {
+        inimigo.morto = true;
+        cuspe.morto = true;
+        pontos += 30;
+      }
+    }
+    for (const tiro of tiros) {
+      if (!tiro.morto && Math.hypot(tiro.x - cuspe.x, tiro.y - cuspe.y) < 24) {
+        tiro.morto = true;
+        cuspe.morto = true;
+        pontos += 5;
       }
     }
     if (cuspe.y < -20) cuspe.morto = true;
   }
   cuspes = cuspes.filter((cuspe) => !cuspe.morto);
   itens = itens.filter((item) => !item.morto);
+  inimigos = inimigos.filter((inimigo) => !inimigo.morto);   // NOVO
+  tiros = tiros.filter((tiro) => !tiro.morto);               // NOVO
 }
 
 // ---------- Desenho ----------
@@ -307,6 +378,9 @@ function desenharItens() {
   ctx.font = '38px sans-serif';
   for (const item of itens) ctx.fillText(item.emoji, item.x, item.y);
   for (const cuspe of cuspes) ctx.fillText('⭐', cuspe.x, cuspe.y);
+  for (const inimigo of inimigos) {
+    ctx.fillText('👾', inimigo.x, inimigo.y + Math.sin(inimigo.tempo * 3) * 6);   // balança de leve
+  }
 }
 
 function desenharPlacar() {
@@ -673,6 +747,25 @@ function desenharKirby() {
   }
 }
 
+function desenharTiros() {
+  for (const tiro of tiros) {
+    ctx.fillStyle = 'rgba(160, 60, 220, 0.35)';   // brilho
+    ctx.beginPath();
+    ctx.arc(tiro.x, tiro.y, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#b44cff';                    // bolinha roxa
+    ctx.beginPath();
+    ctx.arc(tiro.x, tiro.y, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff';                       // reflexo
+    ctx.beginPath();
+    ctx.arc(tiro.x - 2, tiro.y - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function desenhar() {
   // título e seleção de modos ocupam a tela toda: o Kirby e o placar nem aparecem
   if (estado === 'titulo') { desenharTitulo(); return; }
@@ -685,6 +778,7 @@ function desenhar() {
   ctx.fillRect(0, ALTURA - 28, LARGURA, 28);
 
   desenharItens();
+  desenharTiros();
   desenharKirby();
   desenharPlacar();
   desenharTelas(); 
@@ -698,13 +792,15 @@ function loopPrincipal(agora) {
   tempoAnterior = agora;
 
   // só atualiza a lógica quando está jogando; nos outros estados o jogo fica parado
-  if (estado === 'jogando') {
+    if (estado === 'jogando') {
     moverKirby(dt);
     atualizarFolego(dt);
     comendo = Math.max(0, comendo - dt);
     escudo = Math.max(0, escudo - dt);
     atualizarBomba(dt);
     atualizarVento(dt);
+    atualizarInimigos(dt);
+    atualizarTiros(dt);
     atualizarItens(dt);
     atualizarCuspes(dt);
   }
