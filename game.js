@@ -340,6 +340,7 @@ function desenharPlacar() {
   const forca = 1 + (Math.abs(v) > 40) + (Math.abs(v) > 80); // cada "true" conta como 1
   ctx.font = '600 14px sans-serif';
   ctx.fillText('vento ' + (Math.abs(v) < 8 ? '·' : (v > 0 ? '→' : '←').repeat(forca)), LARGURA - 14, 56);
+  if (escudo > 0) ctx.fillText('🛡️ ' + escudo.toFixed(0) + 's', LARGURA - 14, 76);
 
     if (bombaNaBoca) {
     ctx.textAlign = 'center';
@@ -628,6 +629,15 @@ function desenharModos() {
 
 function desenharKirby() {
   const { x, y, raio: r } = kirby;
+
+// bolha do escudo em volta do Kirby
+  if (escudo > 0) {
+    ctx.strokeStyle = 'rgba(120, 200, 255, 0.8)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // pés, mãos, corpo e bochechas
   elipse(x - r * 0.55, y + r * 0.85, r * 0.45, r * 0.28, '#d8324f');
