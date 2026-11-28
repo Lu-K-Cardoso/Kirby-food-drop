@@ -45,6 +45,11 @@ let tempoVento = 3;    // segundos até o vento mudar
 let bombaNaBoca = null;   // null = boca vazia; senão { tempo: segundos que faltam }
 let cuspes = [];
 
+// ---------- Falhas ----------
+let falhas = 0;                     // comidas seguidas que caíram no chão
+const PENALIDADE_FALHA = 5;         // pontos perdidos por comida no chão
+const FALHAS_PARA_PERDER_VIDA = 5;
+
 // ---------- Entrada ----------
 addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
@@ -110,6 +115,7 @@ function iniciarJogo(novoModo) {
   bombaNaBoca = null;
   cuspes = [];  
   comendo = 0;
+  falhas = 0;
 }
 
 function terminarJogo() {
@@ -153,6 +159,20 @@ function atualizarVento(dt) {
   ventoAtual += (vento - ventoAtual) * Math.min(1, 1.5 * dt); // aproxima aos poucos
 }
 
+// Toda perda de vida passa por aqui (mais para frente o escudo entra nesta função)
+function levarDano() {
+  vidas--;
+}
+
+function perderComida() {
+  pontos = Math.max(0, pontos - PENALIDADE_FALHA);  // a pontuação nunca fica negativa
+  falhas++;
+  if (falhas >= FALHAS_PARA_PERDER_VIDA) {
+    falhas = 0;
+    levarDano();
+  }
+}
+
 function criarItem() {
   const ehBomba = Math.random() < 0.22;
   itens.push({
@@ -189,15 +209,19 @@ function atualizarItens(dt) {
       item.morto = true;
       if (item.tipo === 'comida') {
         pontos += 10;
-        comendo = 0.1;  
+        comendo = 0.1;
+        falhas = 0;  
       } else if (inalando && !bombaNaBoca) {
         bombaNaBoca = { tempo: 3 };   // inalou a bomba: tem 3 segundos para cuspir
       } else {
-        vidas--;
+        levarDano();
       }
     }
 
-    if (item.y > ALTURA + 30) item.morto = true;
+   if (item.y > ALTURA + 30 && !item.morto) {   // passou do chão sem ser pega
+      item.morto = true;
+      if (item.tipo === 'comida') perderComida();
+    }
   }
   itens = itens.filter((item) => !item.morto);
 
@@ -214,7 +238,7 @@ function atualizarBomba(dt) {
   bombaNaBoca.tempo -= dt;
   if (bombaNaBoca.tempo <= 0) { // não cuspiu a tempo: a bomba explode na boca
     bombaNaBoca = null;
-    vidas--;
+    levarDano();
   }
 }
 
