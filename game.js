@@ -10,6 +10,7 @@ let estado = 'titulo';   // 'titulo', 'modos', 'jogando' ou 'fim' (game over)
 let modo = 0;            // 0 = Fácil, 1 = Médio, 2 = Difícil
 let pontos = 0;
 let vidas = 3;
+let comendo = 0;
 let recorde = Number(localStorage.getItem('kirbyRecorde')) || 0; // fica salvo no navegador
 
 // ---------- Modos de jogo (cada um ocupa uma coluna da tela de seleção) ----------
@@ -108,6 +109,7 @@ function iniciarJogo(novoModo) {
   tempoVento = 0;
   bombaNaBoca = null;
   cuspes = [];  
+  comendo = 0;
 }
 
 function terminarJogo() {
@@ -187,6 +189,7 @@ function atualizarItens(dt) {
       item.morto = true;
       if (item.tipo === 'comida') {
         pontos += 10;
+        comendo = 0.1;  
       } else if (inalando && !bombaNaBoca) {
         bombaNaBoca = { tempo: 3 };   // inalou a bomba: tem 3 segundos para cuspir
       } else {
@@ -269,6 +272,13 @@ function desenharPlacar() {
   const forca = 1 + (Math.abs(v) > 40) + (Math.abs(v) > 80); // cada "true" conta como 1
   ctx.font = '600 14px sans-serif';
   ctx.fillText('vento ' + (Math.abs(v) < 8 ? '·' : (v > 0 ? '→' : '←').repeat(forca)), LARGURA - 14, 56);
+
+    if (bombaNaBoca) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d8324f';
+    ctx.font = '700 16px sans-serif';
+    ctx.fillText('Cuspa a bomba (↓/S): ' + bombaNaBoca.tempo.toFixed(1) + 's', LARGURA / 2, 118);
+  }
 }
 
 // Camada escura por cima do jogo, usada no menu e no game over
@@ -548,6 +558,43 @@ function desenharModos() {
   });
 }
 
+function desenharKirby() {
+  const { x, y, raio: r } = kirby;
+
+  // pés, mãos, corpo e bochechas
+  elipse(x - r * 0.55, y + r * 0.85, r * 0.45, r * 0.28, '#d8324f');
+  elipse(x + r * 0.55, y + r * 0.85, r * 0.45, r * 0.28, '#d8324f');
+  elipse(x - r * 0.95, y + 4, r * 0.3, r * 0.22, '#ff8fb8');
+  elipse(x + r * 0.95, y + 4, r * 0.3, r * 0.22, '#ff8fb8');
+  elipse(x, y, r, r * 0.95, '#ffaed0');
+  elipse(x - r * 0.55, y + r * 0.2, r * 0.2, r * 0.12, '#ff6f9f');
+  elipse(x + r * 0.55, y + r * 0.2, r * 0.2, r * 0.12, '#ff6f9f');
+
+  // olhos
+  for (const lado of [-1, 1]) {
+    elipse(x + lado * r * 0.3, y - r * 0.3, r * 0.12, r * 0.28, '#1b1f4d');
+    elipse(x + lado * r * 0.3, y - r * 0.42, r * 0.07, r * 0.1, '#fff');
+  }
+
+  // boca: aberta (inalando ou comendo), com bomba, ou sorrindo
+  if (inalando || comendo > 0) {
+    elipse(x, y + r * 0.2, r * 0.28, r * 0.34, '#5a1030');
+    elipse(x, y + r * 0.34, r * 0.17, r * 0.14, '#ff6b81');
+  } else if (bombaNaBoca) {
+    elipse(x, y + r * 0.25, r * 0.22, r * 0.22, '#5a1030');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '16px sans-serif';
+    ctx.fillText('💣', x, y + r * 0.25);
+  } else {
+    ctx.strokeStyle = '#5a1030';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y + r * 0.1, r * 0.18, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+  }
+}
+
 function desenhar() {
   // título e seleção de modos ocupam a tela toda: o Kirby e o placar nem aparecem
   if (estado === 'titulo') { desenharTitulo(); return; }
@@ -560,19 +607,7 @@ function desenhar() {
   ctx.fillRect(0, ALTURA - 28, LARGURA, 28);
 
   desenharItens();
-
-  // Kirby
-  ctx.fillStyle = '#ffaed0';
-  ctx.beginPath();
-  ctx.arc(kirby.x, kirby.y, kirby.raio, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1b1f4d';
-  for (const lado of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(kirby.x + lado * 10, kirby.y - 10, 4, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
+  desenharKirby();
   desenharPlacar();
   desenharTelas(); 
 }
@@ -588,6 +623,7 @@ function loopPrincipal(agora) {
   if (estado === 'jogando') {
     moverKirby(dt);
     atualizarFolego(dt);
+    comendo = Math.max(0, comendo - dt);
     atualizarBomba(dt);
     atualizarVento(dt);
     atualizarItens(dt);
