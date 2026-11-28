@@ -11,7 +11,7 @@ let modo = 0;            // 0 = Fácil, 1 = Médio, 2 = Difícil
 let pontos = 0;
 let vidas = 3;
 let comendo = 0;
-let recorde = Number(localStorage.getItem('kirbyRecorde')) || 0; // fica salvo no navegador
+let recorde = 0;   // o valor real é carregado por modo em carregarRecorde()
 
 // ---------- Modos de jogo (cada um ocupa uma coluna da tela de seleção) ----------
 const MODOS = [
@@ -107,9 +107,14 @@ canvas.addEventListener('click', (e) => {
   }
 });
 
+// Cada modo tem o seu recorde, salvo no navegador
+function chaveRecorde() { return 'kirbyRecorde_' + modo; }
+function carregarRecorde() { recorde = Number(localStorage.getItem(chaveRecorde())) || 0; }
+
 // ---------- Controle do jogo ----------
 function iniciarJogo(novoModo) {
   if (novoModo !== undefined) modo = novoModo; // sem argumento = repete o mesmo modo
+  carregarRecorde();
   kirby.x = LARGURA / 2;
   kirby.vx = 0;
   itens = [];
@@ -134,7 +139,7 @@ function terminarJogo() {
   estado = 'fim';
   if (pontos > recorde) {
     recorde = pontos;
-    localStorage.setItem('kirbyRecorde', recorde);
+    localStorage.setItem(chaveRecorde(), recorde);
   }
 }
 
