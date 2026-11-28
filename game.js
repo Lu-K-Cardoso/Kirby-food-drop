@@ -22,6 +22,8 @@ const MODOS = [
 const LARGURA_COLUNA = LARGURA / 3;
 const BOTAO_JOGAR = { x: LARGURA / 2 - 110, y: 400, w: 220, h: 70 };
 
+const FACIL = 0, MEDIO = 1, DIFICIL = 2;   // nomes para os números dos modos
+
 // ---------- Kirby e teclado ----------
 const kirby = { x: LARGURA / 2, y: ALTURA - 62, raio: 34, vx: 0 };
 const teclas = {};
@@ -103,8 +105,7 @@ function iniciarJogo(novoModo) {
   kirby.vx = 0;
   itens = [];
   pontos = 0;
-  vidas = 3;
-  tempoNovoItem = 1;
+  vidas = (modo === DIFICIL) ? 1 : 3;      // no Difícil é uma vida só  tempoNovoItem = 1;
   estado = 'jogando';
   folego = 100;
   semFolego = false;
@@ -165,6 +166,10 @@ function levarDano() {
 }
 
 function perderComida() {
+  if (modo === DIFICIL) {          // NOVO: no Difícil, comida no chão é fim de jogo
+    vidas = 0;
+    return;
+  }
   pontos = Math.max(0, pontos - PENALIDADE_FALHA);  // a pontuação nunca fica negativa
   falhas++;
   if (falhas >= FALHAS_PARA_PERDER_VIDA) {
@@ -179,21 +184,34 @@ function dificuldade() {
 }
 
 function criarItem() {
-  const ehBomba = Math.random() < 0.22;
+  const sorteio = Math.random();
+  let tipo = 'comida';
+  let emoji = COMIDAS[Math.floor(Math.random() * COMIDAS.length)];
+
+  if (modo === DIFICIL) {
+    // no Difícil só existe uma comida por vez na tela; o resto é bomba
+    const jaTemComida = itens.some((item) => item.tipo === 'comida');
+    if (jaTemComida || sorteio > 0.3) { tipo = 'bomba'; emoji = '💣'; }
+  } else if (sorteio > 0.78) {             // 22% das vezes nasce bomba
+    tipo = 'bomba'; emoji = '💣';
+  }
+
   itens.push({
     x: 30 + Math.random() * (LARGURA - 60),
     y: -30,
-    vy: (130 + dificuldade() * 0.5) * (0.8 + Math.random() * 0.5),   // antes: 130 + Math.random() * 80
+    vy: (130 + dificuldade() * 0.5) * (0.8 + Math.random() * 0.5),
     raio: 20,
-    tipo: ehBomba ? 'bomba' : 'comida',
-    emoji: ehBomba ? '💣' : COMIDAS[Math.floor(Math.random() * COMIDAS.length)]
+    tipo: tipo,
+    emoji: emoji
   });
-}
+} 
 
 function atualizarItens(dt) {
-    if (tempoNovoItem <= 0) {
+     if (tempoNovoItem <= 0) {
     criarItem();
-    tempoNovoItem = Math.max(0.35, 1 - dificuldade() * 0.0012);   // antes: = 1
+    tempoNovoItem = (modo === DIFICIL)
+      ? Math.max(0.3, 0.6 - dificuldade() * 0.0008)     // Difícil: itens nascem bem mais rápido
+      : Math.max(0.35, 1 - dificuldade() * 0.0012);
   }
   tempoNovoItem -= dt;
   if (tempoNovoItem <= 0) {
@@ -211,17 +229,20 @@ function atualizarItens(dt) {
     const distancia = Math.hypot(kirby.x - item.x, kirby.y - item.y) || 1; // "|| 1" evita dividir por zero
 
     // inalando, os itens perto do Kirby são puxados na direção dele
-    if (inalando && distancia < 180) {
+    // no Difícil as bombas não são puxadas pela inalação
+    if (inalando && distancia < 180 && !(modo === DIFICIL && item.tipo === 'bomba')) {
       item.x += (kirby.x - item.x) / distancia * 340 * dt;
       item.y += (kirby.y - item.y) / distancia * 340 * dt;
-    }    if (distancia < kirby.raio + item.raio - 8) {
+    }
+
+    if (distancia < kirby.raio + item.raio - 8) {
       item.morto = true;
       if (item.tipo === 'comida') {
-        pontos += 10;
-        comendo = 0.1;
-        falhas = 0;  
-      } else if (inalando && !bombaNaBoca) {
-        bombaNaBoca = { tempo: 3 };   // inalou a bomba: tem 3 segundos para cuspir
+        pontos += (modo === DIFICIL) ? 20 : 10;          // NOVO: no Difícil a comida vale 20
+        comendo = 0.3;
+        falhas = 0;
+      } else if (inalando && !bombaNaBoca && modo !== DIFICIL) {   // NOVO: no Difícil não dá para segurar bomba
+        bombaNaBoca = { tempo: 3 };
       } else {
         levarDano();
       }
