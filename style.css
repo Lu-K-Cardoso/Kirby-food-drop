@@ -73,3 +73,16 @@ body.inferno { background: linear-gradient(#1a0006, #5a0a12 60%, #2a0008); }
 .inferno header p { color: #ffd9c9; }
 .inferno h1 { text-shadow: 0 4px 0 #ff2d2d, 0 8px 0 rgba(0, 0, 0, 0.5); }
 .inferno .frame { background: #8b1d1d; box-shadow: 0 8px 0 #4a0a0a; }
+
+#musica {
+  display: block;
+  margin: 10px auto 0;
+  font: 700 14px 'Fredoka', sans-serif;
+  color: var(--ink);
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 16px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #c9a22d;
+}

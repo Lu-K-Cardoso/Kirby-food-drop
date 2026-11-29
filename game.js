@@ -67,6 +67,8 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ' && estado === 'jogando') e.preventDefault(); // espaço não rola a página durante o jogo
   teclas[e.key.toLowerCase()] = true;
 
+  if (e.key.toLowerCase() === 'n') alternarMusica();
+
   if (estado === 'titulo' && e.key === 'Enter') {
     estado = 'modos';
   } else if (estado === 'modos') {
@@ -133,14 +135,231 @@ function iniciarJogo(novoModo) {
   falhas = 0;
   escudo = 0;
   inimigos = []; tiros = []; tempoNovoInimigo = 12;
+  iniciarAudio();
+  if (contextoAudio) { passo = 0; proximaNota = contextoAudio.currentTime + 0.1; }   // a música recomeça do início
 }
 
 function terminarJogo() {
   estado = 'fim';
+  somGameOver();
   if (pontos > recorde) {
     recorde = pontos;
     localStorage.setItem(chaveRecorde(), recorde);
   }
+}
+
+// ---------- Música-----------
+let contextoAudio, volumeGeral, ruido;
+let musicaLigada = true;
+let proximaNota = 0;     // hora (no relógio do áudio) da próxima nota
+let passo = 0;           // posição na música: de 0 a 31 (4 compassos de 8 notas)
+const botaoMusica = document.getElementById('musica');
+
+// Música do Difícil: escala menor harmônica de Lá (o Sol# é o que dá o clima de terror)
+const PASSO_TERROR = 0.20;   // segundos por nota: menor = mais rápida
+const MELODIA_TERROR = [81,0,76,77, 76,0,72,76,  74,0,76,74, 72,0,71,72,  77,0,72,77, 81,0,79,77,  76,0,80,0, 83,80,76,80]; // 0 = pausa
+const BAIXO_TERROR = [33, 33, 29, 28];   // nota do baixo em cada compasso: Lá, Lá, Fá, Mi
+
+// Uma trilha por modo: a posição no array é o número do modo (0 Fácil, 1 Médio, 2 Difícil)
+const TRILHAS = [
+  { // Fácil: alegre
+    duracaoPasso: 0.19, notaLonga: 0.9,          // segundos de cada nota; quanto a nota dura
+    ondaMelodia: 'square', volMelodia: 0.25,
+    ondaBaixo: 'triangle', volBaixo: 0.5,
+    baixo: [33, 29, 36, 31],                     // nota do baixo em cada compasso (Lá, Fá, Dó, Sol)
+    saltoBaixo: 12,                              // nas batidas ímpares o baixo sobe uma oitava
+    melodia: [76,0,72,76,81,76,72,69, 77,0,72,77,81,77,72,69, 79,0,76,79,84,79,76,72, 79,0,74,79,83,79,74,71], // 0 = pausa
+    bateria: (quando, batida) => {
+      if (batida % 4 === 0) bumbo(quando, 0.9);
+      if (batida === 4) chiado(quando, 0.12, 0.5, 1500);   // caixa
+      if (batida % 2) chiado(quando, 0.04, 0.25, 7000);    // chimbal
+    }
+  },
+  { // Médio: tensa, mas calma
+    duracaoPasso: 0.17, notaLonga: 2.2,          // notas longas e espaçadas
+    ondaMelodia: 'square', volMelodia: 0.16,
+    ondaBaixo: 'triangle', volBaixo: 0.55,
+    baixo: [38, 34, 31, 33],                     // Ré, Si bemol, Sol, Lá
+    saltoBaixo: 0,                               // o baixo repete a mesma nota: pulsa sem parar, e isso cria a pressão
+    melodia: [74,0,0,77,0,0,76,74, 70,0,0,74,0,0,77,74, 70,0,0,74,0,0,79,77, 73,0,76,0,81,0,76,73],
+    bateria: (quando, batida) => {
+      if (batida % 4 === 0) bumbo(quando, 0.6);
+      if (batida % 2) chiado(quando, 0.03, 0.12, 8000);
+    }
+  },
+  { // Difícil: terror de fliperama
+    duracaoPasso: PASSO_TERROR,
+    tocar: (quando, i) => {
+      const compasso = Math.floor(i / 8);
+      const batida = i % 8;
+
+      // melodia principal
+      if (MELODIA_TERROR[i]) nota(quando, MELODIA_TERROR[i], PASSO_TERROR * 1.6, 'square', 0.2);
+
+      // baixo galopante: nas batidas 2 e 6 ele sobe uma oitava
+      const salto = (batida === 2 || batida === 6) ? 12 : 0;
+      nota(quando, BAIXO_TERROR[compasso] + salto, PASSO_TERROR * 0.9, 'sawtooth', 0.3);
+
+      // bateria: bumbo nas batidas fortes, caixa marcando e rufar no fim
+      if (batida % 4 === 0) bumbo(quando, 1);
+      if (batida === 2 || batida === 6 || i >= 30) chiado(quando, 0.09, 0.4, 1800);
+      else if (batida % 2) chiado(quando, 0.03, 0.15, 8000);   // chimbal
+
+      // toques de terror
+      if (i === 24) drone(quando, 28, 1.1, 0.25);          // som grave desafinado no compasso do Mi
+      if (i === 29) deslizar(quando, 82, 95, 0.4, 0.07);   // grito agudo antes de recomeçar
+    }
+  }
+];
+
+// enquanto faltarem trilhas dos outros modos, usa a do Fácil
+function trilhaAtual() { return TRILHAS[modo] || TRILHAS[0]; }
+
+// número da nota (padrão MIDI) para frequência em Hz
+const frequencia = (notaMidi) => 440 * Math.pow(2, (notaMidi - 69) / 12);
+
+function nota(quando, notaMidi, duracao, onda, volume) {
+  const osc = contextoAudio.createOscillator();
+  const ganho = contextoAudio.createGain();
+  osc.type = onda;
+  osc.frequency.value = frequencia(notaMidi);
+  ganho.gain.setValueAtTime(volume, quando);
+  ganho.gain.exponentialRampToValueAtTime(0.0001, quando + duracao);   // o som vai sumindo
+  osc.connect(ganho);
+  ganho.connect(volumeGeral);
+  osc.start(quando);
+  osc.stop(quando + duracao + 0.02);
+}
+
+// ruído branco filtrado: serve de caixa e chimbal
+function chiado(quando, duracao, volume, freqCorte) {
+  const fonte = contextoAudio.createBufferSource();
+  const filtro = contextoAudio.createBiquadFilter();
+  const ganho = contextoAudio.createGain();
+  fonte.buffer = ruido;
+  filtro.type = 'highpass';
+  filtro.frequency.value = freqCorte;
+  ganho.gain.setValueAtTime(volume, quando);
+  ganho.gain.exponentialRampToValueAtTime(0.0001, quando + duracao);
+  fonte.connect(filtro);
+  filtro.connect(ganho);
+  ganho.connect(volumeGeral);
+  fonte.start(quando);
+  fonte.stop(quando + duracao);
+}
+
+// bumbo: um seno que cai rápido de 150 Hz para 40 Hz
+function bumbo(quando, volume) {
+  const osc = contextoAudio.createOscillator();
+  const ganho = contextoAudio.createGain();
+  osc.frequency.setValueAtTime(150, quando);
+  osc.frequency.exponentialRampToValueAtTime(40, quando + 0.12);
+  ganho.gain.setValueAtTime(volume, quando);
+  ganho.gain.exponentialRampToValueAtTime(0.0001, quando + 0.15);
+  osc.connect(ganho);
+  ganho.connect(volumeGeral);
+  osc.start(quando);
+  osc.stop(quando + 0.17);
+}
+
+// duas ondas levemente desafinadas: o "batimento" entre elas é o que dá o arrepio
+function drone(quando, notaMidi, duracao, volume) {
+  [0, 1.2].forEach((desafino) => {
+    const osc = contextoAudio.createOscillator();
+    const ganho = contextoAudio.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = frequencia(notaMidi) + desafino;
+    ganho.gain.setValueAtTime(0.0001, quando);
+    ganho.gain.linearRampToValueAtTime(volume, quando + duracao * 0.4);   // o som cresce devagar
+    ganho.gain.linearRampToValueAtTime(0.0001, quando + duracao);
+    osc.connect(ganho);
+    ganho.connect(volumeGeral);
+    osc.start(quando);
+    osc.stop(quando + duracao + 0.02);
+  });
+}
+
+// nota que desliza de uma altura para outra (o "grito" agudo)
+function deslizar(quando, notaInicial, notaFinal, duracao, volume) {
+  const osc = contextoAudio.createOscillator();
+  const ganho = contextoAudio.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(frequencia(notaInicial), quando);
+  osc.frequency.exponentialRampToValueAtTime(frequencia(notaFinal), quando + duracao);
+  ganho.gain.setValueAtTime(volume, quando);
+  ganho.gain.exponentialRampToValueAtTime(0.0001, quando + duracao);
+  osc.connect(ganho);
+  ganho.connect(volumeGeral);
+  osc.start(quando);
+  osc.stop(quando + duracao + 0.02);
+}
+
+function tocarPasso(quando, i) {
+  const trilha = trilhaAtual();
+  if (trilha.tocar) { trilha.tocar(quando, i); return; }   // NOVO: o Difícil toca do jeito dele
+  const compasso = Math.floor(i / 8);
+  const batida = i % 8;
+
+  if (trilha.melodia[i]) {
+    nota(quando, trilha.melodia[i], trilha.duracaoPasso * trilha.notaLonga, trilha.ondaMelodia, trilha.volMelodia);
+  }
+  const notaBaixo = trilha.baixo[compasso] + (batida % 2 ? trilha.saltoBaixo : 0);
+  nota(quando, notaBaixo, trilha.duracaoPasso * 0.8, trilha.ondaBaixo, trilha.volBaixo);
+  trilha.bateria(quando, batida);
+}
+
+// Roda de 100 em 100 ms e agenda as notas dos próximos 0,3 s (assim o ritmo não falha)
+function agendarNotas() {
+  if (estado !== 'jogando') {              // música só durante a partida
+    proximaNota = contextoAudio.currentTime + 0.1;
+    return;
+  }
+  if (contextoAudio.currentTime > proximaNota) proximaNota = contextoAudio.currentTime + 0.05;
+  while (proximaNota < contextoAudio.currentTime + 0.3) {
+    tocarPasso(proximaNota, passo);
+    proximaNota += trilhaAtual().duracaoPasso;
+    passo = (passo + 1) % 32;
+  }
+}
+
+// precisa ser chamada depois de um clique ou tecla do jogador (regra do navegador)
+function iniciarAudio() {
+  if (contextoAudio) {
+    if (contextoAudio.state === 'suspended') contextoAudio.resume();
+    return;
+  }
+  const ContextoAudio = window.AudioContext || window.webkitAudioContext;
+  if (!ContextoAudio) return;
+  contextoAudio = new ContextoAudio();
+  volumeGeral = contextoAudio.createGain();
+  volumeGeral.gain.value = musicaLigada ? 0.12 : 0;      // volume baixo de propósito
+  volumeGeral.connect(contextoAudio.destination);
+
+  ruido = contextoAudio.createBuffer(1, contextoAudio.sampleRate, contextoAudio.sampleRate);
+  const dados = ruido.getChannelData(0);
+  for (let i = 0; i < dados.length; i++) dados[i] = Math.random() * 2 - 1;
+
+  proximaNota = contextoAudio.currentTime + 0.1;
+  setInterval(agendarNotas, 100);
+}
+
+function alternarMusica() {
+  musicaLigada = !musicaLigada;
+  if (volumeGeral) volumeGeral.gain.setTargetAtTime(musicaLigada ? 0.12 : 0, contextoAudio.currentTime, 0.02);
+  botaoMusica.textContent = musicaLigada ? '🔊 Música: ligada (N)' : '🔇 Música: desligada (N)';
+}
+botaoMusica.addEventListener('click', () => {
+  alternarMusica();
+  botaoMusica.blur();   // senão o Espaço (inalar) apertaria o botão
+});
+
+// "Nooo" do game over (arquivo nooo.mp3, na mesma pasta do index.html)
+const somNo = new Audio('nooo.mp3');
+
+function somGameOver() {
+  if (!musicaLigada) return;      // respeita o botão e a tecla N
+  somNo.currentTime = 0;
+  somNo.play().catch(() => {});   // se o navegador bloquear, o jogo continua normal
 }
 
 // ---------- Lógica ----------
