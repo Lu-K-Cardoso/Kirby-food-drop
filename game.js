@@ -387,10 +387,12 @@ function desenharItens() {
     ctx.fillText('👾', inimigo.x, inimigo.y + Math.sin(inimigo.tempo * 3) * 6);   // balança de leve
   }
 }
-
+//parou aq 
 function desenharPlacar() {
+  const corTexto = visualInfernal() ? '#ffd9c9' : '#2b2d6e';
+
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#2b2d6e';
+  ctx.fillStyle = corTexto;
   ctx.textAlign = 'left';
 
   ctx.font = '700 22px sans-serif';
@@ -399,13 +401,13 @@ function desenharPlacar() {
   ctx.fillText('Recorde ' + recorde, 14, 50);
 
     // barra de fôlego (fica vermelha quando acaba)
-  ctx.fillStyle = 'rgba(43, 45, 110, 0.25)';
+  ctx.fillStyle = visualInfernal() ? 'rgba(255, 255, 255, 0.2)' : 'rgba(43, 45, 110, 0.25)';
   ctx.fillRect(14, 62, 120, 10);
   ctx.fillStyle = semFolego ? '#d8324f' : '#ffd23f';
   ctx.fillRect(14, 62, 120 * folego / 100, 10);
 
   ctx.font = '600 12px sans-serif';
-  ctx.fillStyle = '#2b2d6e';
+  ctx.fillStyle = corTexto;
   ctx.fillText(semFolego ? 'sem fôlego!' : 'fôlego', 142, 71);
     // falhas seguidas: quando enche, perde uma vida
   ctx.fillText('falhas ' + '●'.repeat(falhas) + '○'.repeat(FALHAS_PARA_PERDER_VIDA - falhas), 14, 92);
@@ -706,6 +708,26 @@ function desenharModos() {
   });
 }
 
+function desenharCaveira(x, y, r) {
+  ctx.fillStyle = '#c8181f';               // chifres
+  for (const lado of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + lado * r * 0.3, y - r * 1.1);
+    ctx.lineTo(x + lado * r * 0.7, y - r * 0.93);
+    ctx.lineTo(x + lado * r * 0.85, y - r * 1.6);
+    ctx.fill();
+  }
+
+  elipse(x, y - r * 0.55, r * 0.98, r * 0.6, '#f2ecdc');   // o crânio
+  ctx.strokeStyle = '#bdb394';
+  ctx.lineWidth = 3;
+  ctx.stroke();                            // contorno do crânio (o caminho da elipse ainda está ativo)
+
+  for (const lado of [-1, 1]) {            // órbitas dos olhos
+    elipse(x + lado * r * 0.3, y - r * 0.3, r * 0.19, r * 0.36, '#3b0f1a');
+  }
+}
+
 function desenharKirby() {
   const { x, y, raio: r } = kirby;
 
@@ -726,6 +748,8 @@ function desenharKirby() {
   elipse(x, y, r, r * 0.95, '#ffaed0');
   elipse(x - r * 0.55, y + r * 0.2, r * 0.2, r * 0.12, '#ff6f9f');
   elipse(x + r * 0.55, y + r * 0.2, r * 0.2, r * 0.12, '#ff6f9f');
+
+  if (visualInfernal()) desenharCaveira(x, y, r);
 
   // olhos
   for (const lado of [-1, 1]) {
@@ -771,17 +795,44 @@ function desenharTiros() {
   }
 }
 
+// No Difícil, durante a partida e no game over, o visual vira inferno
+function visualInfernal() {
+  return modo === DIFICIL && (estado === 'jogando' || estado === 'fim');
+}
+
+function desenharCenario() {
+  const infernal = visualInfernal();
+
+  // céu: azul normal ou preto e vermelho no inferno
+  const ceu = ctx.createLinearGradient(0, 0, 0, ALTURA);
+  ceu.addColorStop(0, infernal ? '#12000a' : '#8fd3ff');
+  ceu.addColorStop(1, infernal ? '#7a1010' : '#e6f6ff');
+  ctx.fillStyle = ceu;
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
+
+  // chão: grama ou lava
+  ctx.fillStyle = infernal ? '#2b0a0a' : '#6fcf6b';
+  ctx.fillRect(0, ALTURA - 28, LARGURA, 28);
+  ctx.fillStyle = infernal ? '#ff4a1c' : '#58b857';
+  ctx.fillRect(0, ALTURA - 28, LARGURA, 6);
+
+  if (infernal) { // vinheta vermelha que pulsa nas bordas
+    const brilho = 0.5 + 0.15 * Math.sin(tempoAnterior / 400);
+    const vinheta = ctx.createRadialGradient(LARGURA / 2, ALTURA / 2, ALTURA * 0.25, LARGURA / 2, ALTURA / 2, ALTURA * 0.8);
+    vinheta.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vinheta.addColorStop(1, 'rgba(90, 0, 0, ' + brilho + ')');
+    ctx.fillStyle = vinheta;
+    ctx.fillRect(0, 0, LARGURA, ALTURA);
+  }
+}
+
 function desenhar() {
-  // título e seleção de modos ocupam a tela toda: o Kirby e o placar nem aparecem
+  document.body.classList.toggle('inferno', visualInfernal());
+
   if (estado === 'titulo') { desenharTitulo(); return; }
   if (estado === 'modos') { desenharModos(); return; }
 
-  // fundo e chão (repintar tudo a cada frame evita rastros)
-  ctx.fillStyle = '#8fd3ff';
-  ctx.fillRect(0, 0, LARGURA, ALTURA);
-  ctx.fillStyle = '#6fcf6b';
-  ctx.fillRect(0, ALTURA - 28, LARGURA, 28);
-
+  desenharCenario(); 
   desenharItens();
   desenharTiros();
   desenharKirby();

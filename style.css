@@ -68,3 +68,8 @@ h3 { font-family: 'Fredoka', sans-serif; font-weight: 500; margin: 0 0 6px; }
 
 ul { padding-left: 18px; margin: 0; line-height: 1.6; }
 .note { font-size: 0.9rem; opacity: 0.75; margin: 16px 0 0; }
+
+body.inferno { background: linear-gradient(#1a0006, #5a0a12 60%, #2a0008); }
+.inferno header p { color: #ffd9c9; }
+.inferno h1 { text-shadow: 0 4px 0 #ff2d2d, 0 8px 0 rgba(0, 0, 0, 0.5); }
+.inferno .frame { background: #8b1d1d; box-shadow: 0 8px 0 #4a0a0a; }
